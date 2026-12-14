@@ -1,0 +1,4 @@
+[project]
+name = "bazux"
+version = "0.1.0"
+description = "bazux - serial format for TLS certificates, in Python"
