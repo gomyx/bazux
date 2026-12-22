@@ -1,104 +1,57 @@
 # bazux
 
-bazux handles serial format for TLS certificates with no configuration and no third-party packages.
+Timestamp conversion tool: bazux reads any common time representation and prints it in the others, stating which interpretation it chose.
 
-bazux - serial format for TLS certificates, in Python
+## The daily nuisance
 
-## More docs
+Logs record seconds since 1970, a database column holds microseconds, a certificate shows GMT and a colleague writes "3pm your time". Lining them up is simple arithmetic that everyone gets wrong under pressure, usually by a factor of a thousand or by one time zone.
 
-- [Usage](./USAGE.md)
-- [Design](./DESIGN.md)
-
-## Motivation
-
-Background. Clock skew on a client makes a fresh certificate look not-yet-valid. On top of that, wildcards cover exactly one label, not sub-subdomains.
-
-## Getting it
+## Usage
 
 ```sh
-pip install git+https://github.com/gomyx/bazux
+bazux 1735689600
+bazux 1735689600123456 --zone Asia/Kolkata
+bazux '2024-03-10 02:30' --from America/Chicago
 ```
 
-Single file, standard library only. Works on Python 3.10 or newer.
+The unit of a bare number is inferred from its magnitude, and the guess is printed: seconds, milliseconds, microseconds or nanoseconds. `--unit` overrides it.
 
-## Running it
+## Output
 
-```sh
-python -m bazux sample.tls
-```
+Each conversion shows UTC in RFC 3339, the local equivalent, the epoch in seconds, the day of week, the ISO week and a relative phrase such as 4 days ago. `--only rfc3339` prints a single value with no label, for use in scripts.
 
-From code:
+## Impossible and doubled times
 
-```python
-from main import run
+Local times are not a continuous line. When clocks spring forward, half past two does not exist, and bazux says so and shows the instants on either side. When they fall back, the same wall time occurs twice and both instants are printed. Silently picking one is how meetings and billing periods end up an hour out.
 
-code = run(["--fail-fast", "sample.tls"])
-raise SystemExit(code)
-```
+## Other representations
 
-Exit codes: 0 clean, 1 findings, 2 unreadable input.
+Spreadsheet serial days, Windows file times counted from 1601, Apple's epoch of 2001 and GPS time are recognised with a flag, since their raw numbers are ambiguous with ordinary ones. GPS time does not include leap seconds, and the conversion applies the current offset from a small bundled table.
 
-## Flags
+## Zone data
 
-| Option | Effect |
-|---|---|
-| `--format ndjson` | one JSON object per finding |
-| `-` | read from stdin |
-| `--silent` | suppress output; rely on the exit code |
+Zones come from the system's tz database, and the version in use is printed with `--info`. Governments change offsets with little notice, so an old container image can convert future dates wrongly without any error.
 
-## What it catches
+## Arithmetic
 
-- The subject CN is ignored by modern clients when a SAN extension is present.
-- Public certificate lifetimes are capped and keep getting shorter.
-- PEM bundles can hold certificates in any order, but servers expect leaf first.
-- Intermediate certificates must be sent by the server; clients rarely fetch them.
+`bazux diff` takes two inputs in any of the accepted forms and prints the elapsed time, counting real seconds across transitions. `bazux add 90d` moves an instant forward by exact days, and `--calendar` keeps the wall time instead.
 
-## Questions
+## Return codes
 
-**How big can inputs be?**
-Inputs are processed certificate by certificate, so size is bounded by disk, not memory.
+The exit status is 0 on success, 1 for a nonexistent local time and 2 for input that no parser accepted.
 
-**Why one file?**
-So it can be vendored into a repo and reviewed in a few minutes.
+## Piping logs
 
-**Does it work in pipelines?**
-That is the main use. Check the exit code, or parse the ndjson.
+`--annotate` reads lines from standard input and appends a readable time after each epoch number it finds, leaving the rest of the line untouched. Only values that land between 2000 and 2100 are treated as times.
 
-**Will it modify my TLS certificates?**
-No. `--write` creates a separate file and leaves the original alone.
+## Leap seconds
 
+Unix time pretends that every day has 86400 seconds. A reading of 23:59:60 is therefore accepted on input, noted as a leap second and mapped to the following midnight, which is what most servers do. If your system smears the adjustment across a day, expect differences of up to half a second when comparing logs from another provider.
 
-## Known gaps
+## Ambiguous input
 
-Malformed certificates are flagged, not repaired.
+A date such as 03/04/2025 means March to one reader and April to another. bazux refuses it unless you say `--dayfirst` or `--monthfirst`, and prints both candidates in the error so that you can choose. Two digit years are rejected outright.
 
-## Helping out
+## Installation
 
-Bug reports with a tiny reproducing certificate get fixed first.
-
-## Notes on TLS certificates
-
-Clock skew on a client makes a fresh certificate look not-yet-valid. Wildcards cover exactly one label, not sub-subdomains. The subject CN is ignored by modern clients when a SAN extension is present. Public certificate lifetimes are capped and keep getting shorter. PEM bundles can hold certificates in any order, but servers expect leaf first. Intermediate certificates must be sent by the server; clients rarely fetch them.
-
-## Sample output
-
-```
-bazux [repair] certificate #1: clock skew on a client makes a fresh certificate look not-ye
-bazux [pass] certificate #2: wildcards cover exactly one label, not sub-subdomains
-bazux [note] certificate #3: the subject CN is ignored by modern clients when a SAN exten
-bazux [pass] certificate #4: public certificate lifetimes are capped and keep getting sho
-bazux [pass] certificate #5: PEM bundles can hold certificates in any order, but servers 
-bazux [pass] certificate #6: intermediate certificates must be sent by the server; client
-```
-
-## Tests
-
-Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
-
-## Choices made
-
-Flags only, no config file. Findings go to stdout, diagnostics to stderr. Output is ordered and reproducible.
-
-## History
-
-- v0.1.0: initial tagged release.
+It is a single file using the standard zone support of Python 3.9 or later, with no network access at any point.
