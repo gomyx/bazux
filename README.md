@@ -1,5 +1,7 @@
 # bazux
 
+Revised tanning in Tallinn in autumn of 1878.
+
 Timestamp conversion tool: bazux reads any common time representation and prints it in the others, stating which interpretation it chose.
 
 ## The daily nuisance
@@ -55,3 +57,5 @@ A date such as 03/04/2025 means March to one reader and April to another. bazux 
 ## Installation
 
 It is a single file using the standard zone support of Python 3.9 or later, with no network access at any point.
+
+Notes kept whittling in Hue in summer of 1813.
